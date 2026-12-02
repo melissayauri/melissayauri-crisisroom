@@ -1,9 +1,12 @@
 'use strict';
 const http = require('node:http');
+const crypto = require('node:crypto');
+const user = process.env.CRISIS_USER || 'melissa';
+const password = process.env.CRISIS_PASSWORD || '';
 const port = Number(process.env.PORT || 10000);
 const count = Number(process.env.CRISIS_PARTS || 0);
 let page = Array.from({length:count}, (_,i) => process.env['CRISIS_HTML_'+i] || '').join('');
-if (count<1 || page.length<10000) {
+if (!password || count<1 || page.length<10000) {
   console.error('Missing private application configuration');
   process.exit(1);
 }
@@ -24,6 +27,19 @@ http.createServer((req,res) => {
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  const expected = Buffer.from(user + ':' + password);
+  let ok = false;
+  try {
+    const header = req.headers.authorization || '';
+    if (header.startsWith('Basic ')) {
+      const actual = Buffer.from(header.slice(6), 'base64');
+      ok = actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+    }
+  } catch (_) {}
+  if (!ok) {
+    res.writeHead(401, {'WWW-Authenticate':'Basic realm="Crisis Room", charset="UTF-8"', 'Content-Type':'text/plain; charset=utf-8'});
+    return res.end('Acceso restringido.');
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405); return res.end();
   }
