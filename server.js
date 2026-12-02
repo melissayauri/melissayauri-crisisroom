@@ -12,10 +12,13 @@ if (!password || count<1 || page.length<10000) {
 }
 if (process.env.CRISIS_FINAL_MISSION) {
   const mission = JSON.parse(process.env.CRISIS_FINAL_MISSION);
-  const marker = 'const orgs=';
-  if (!page.includes(marker) || !page.includes('const scenes=')) throw new Error('Mission insertion marker missing');
+  const title = 'MISIÓN 06 · DEFEND YOUR INVESTMENT';
+  const body = mission[1].replace(/^DEFEND YOUR INVESTMENT\n\n/, '');
+  const encode = x => JSON.stringify(x).replace(/</g, '\\u003c');
   page = page.replace(/state\.scene===21\b/g, 'state.scene===22');
-  page = page.replace(marker, 'scenes.splice(21,0,' + JSON.stringify(mission).replace(/</g,'\\u003c') + ');' + marker);
+  page = page.replace('const orgs=', () => 'scenes.splice(scenes.length-1,0,' + encode([title,body,180]) + ');const orgs=');
+  page = page.replace('function page(){', () => 'missionPages[21]=' + encode([['COMUNICADO DE ALTA DIRECCIÓN',body,[],180]]) + ';function page(){');
+  console.log('Business value mission inserted:', page.includes(title), page.includes('missionPages[21]='));
 }
 function matches(value, expected) {
   const a=crypto.createHash('sha256').update(value).digest();
