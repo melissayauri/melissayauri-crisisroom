@@ -5,10 +5,17 @@ const port = Number(process.env.PORT || 10000);
 const user = process.env.CRISIS_USER || 'melissa';
 const password = process.env.CRISIS_PASSWORD || '';
 const count = Number(process.env.CRISIS_PARTS || 0);
-const page = Array.from({length:count}, (_,i) => process.env['CRISIS_HTML_'+i] || '').join('');
+let page = Array.from({length:count}, (_,i) => process.env['CRISIS_HTML_'+i] || '').join('');
 if (!password || count<1 || page.length<10000) {
   console.error('Missing private application configuration');
   process.exit(1);
+}
+if (process.env.CRISIS_FINAL_MISSION) {
+  const mission = JSON.parse(process.env.CRISIS_FINAL_MISSION);
+  const marker = 'const orgs=';
+  if (!page.includes(marker) || !page.includes('const scenes=')) throw new Error('Mission insertion marker missing');
+  page = page.replace(/state\.scene===21\b/g, 'state.scene===22');
+  page = page.replace(marker, 'scenes.splice(21,0,' + JSON.stringify(mission).replace(/</g,'\\u003c') + ');' + marker);
 }
 function matches(value, expected) {
   const a=crypto.createHash('sha256').update(value).digest();
