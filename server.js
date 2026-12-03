@@ -20,6 +20,8 @@ if (process.env.CRISIS_FINAL_MISSION) {
   page = page.replace('function page(){', () => 'missionPages[21]=' + encode([['COMUNICADO DE ALTA DIRECCIÓN',body,[],180]]) + ';function page(){');
   console.log('Business value mission inserted:', page.includes(title), page.includes('missionPages[21]='));
 }
+page=page.replace(/<\/body>/i,()=>"<script>\n(()=>{let rev=-1,busy=false,queue=Promise.resolve();const native=BroadcastChannel.prototype.postMessage;\nBroadcastChannel.prototype.postMessage=function(data){native.call(this,data);if(!isPublic&&data&&typeof data==='object'){const body=JSON.stringify(data);queue=queue.catch(()=>{}).then(()=>fetch('/crisis-sync',{method:'POST',headers:{'Content-Type':'application/json'},body,cache:'no-store'})).catch(()=>{});}};\nasync function poll(){if(!isPublic||busy)return;busy=true;try{const r=await fetch('/crisis-sync?since='+rev,{cache:'no-store'});if(r.ok){const d=await r.json();for(const e of d.events){rev=e.rev;channel.dispatchEvent(new MessageEvent('message',{data:e.data}));}if(d.rev>rev)rev=d.rev;}}catch(e){}finally{busy=false;}}\nif(isPublic){poll();setInterval(poll,450);}else{send();}\n})();\n</script>"+'</body>');
+let revision=0, events=[], latestState=null;
 http.createServer((req,res) => {
   res.setHeader('Cache-Control','no-store, no-cache, must-revalidate');
   res.setHeader('Pragma','no-cache');
@@ -39,6 +41,15 @@ http.createServer((req,res) => {
   if (!ok) {
     res.writeHead(401, {'WWW-Authenticate':'Basic realm="Crisis Room", charset="UTF-8"', 'Content-Type':'text/plain; charset=utf-8'});
     return res.end('Acceso restringido.');
+  }
+  if(req.url.split('?')[0]==='/crisis-sync'){
+    res.setHeader('Content-Type','application/json');
+    if(req.method==='POST'){
+      let body='';req.on('data',c=>{body+=c;if(body.length>65536)req.destroy();});
+      req.on('end',()=>{try{const data=JSON.parse(body);if(!data||typeof data!=='object')throw Error();const event={rev:++revision,data};events.push(event);if(Number.isInteger(data.scene))latestState=event;if(events.length>100)events.shift();res.end(JSON.stringify({ok:true}));}catch{res.writeHead(400);res.end('{}');}});return;
+    }
+    if(req.method==='GET'){const since=Number(new URL(req.url,'http://localhost').searchParams.get('since'));const list=since<0?(latestState?[latestState]:[]):events.filter(e=>e.rev>since);return res.end(JSON.stringify({rev:revision,events:list}));}
+    res.writeHead(405);return res.end('{}');
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405); return res.end();
